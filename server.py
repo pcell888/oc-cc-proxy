@@ -1685,8 +1685,9 @@ def log_request_beautifully(method, path, claude_model, openai_model, num_messag
 if __name__ == "__main__":
     import sys
     if len(sys.argv) > 1 and sys.argv[1] == "--help":
-        print("Run with: uvicorn server:app --reload --host 0.0.0.0 --port 8082")
+        print("Run with: uv run python server.py")
         sys.exit(0)
     
     # Configure uvicorn to run with minimal logs
-    uvicorn.run(app, host="0.0.0.0", port=8082, log_level="error")
+    port = int(os.environ.get("PORT", "3456"))
+    uvicorn.run(app, host="0.0.0.0", port=port, log_level="error")

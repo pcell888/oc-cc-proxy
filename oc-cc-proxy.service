@@ -1,0 +1,15 @@
+[Unit]
+Description=OC-CC-Proxy - Anthropic API to LiteLLM proxy
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/github/oc-cc-proxy
+ExecStart=/root/github/oc-cc-proxy/start.sh
+Restart=on-failure
+RestartSec=5
+Environment=PORT=3456
+
+[Install]
+WantedBy=multi-user.target

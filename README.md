@@ -31,8 +31,30 @@ A proxy server that translates Anthropic API format to OpenAI-compatible format 
 
 3. **Run the server**:
    ```bash
-   uv run python -m uvicorn server:app --host 0.0.0.0 --port 3456
+   ./start.sh
+   # or: uv run python server.py
    ```
+   Server starts on port **3456** by default (configurable via `PORT` env var).
+
+### Run as System Service (Auto-Start on Boot)
+
+Install and enable the systemd service for automatic startup:
+
+```bash
+sudo cp oc-cc-proxy.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable oc-cc-proxy
+sudo systemctl start oc-cc-proxy
+```
+
+Manage the service:
+
+```bash
+systemctl status oc-cc-proxy    # Check status
+systemctl stop oc-cc-proxy      # Stop
+systemctl restart oc-cc-proxy   # Restart
+journalctl -u oc-cc-proxy -f    # View logs
+```
 
 ### Using with Claude Code
 
