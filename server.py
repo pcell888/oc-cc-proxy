@@ -92,6 +92,14 @@ USE_VERTEX_AUTH = os.environ.get("USE_VERTEX_AUTH", "False").lower() == "true"
 # Get OpenAI base URL from environment (if set)
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL")
 
+# OpenCode Go credentials and endpoint
+OPENGOGO_API_KEY = os.environ.get("OPENGOGO_API_KEY")
+OPENGOGO_BASE_URL = os.environ.get("OPENGOGO_BASE_URL", "https://opencode.ai/zen/go/v1")
+
+# OpenCode Zen credentials and endpoint
+ZEN_API_KEY = os.environ.get("ZEN_API_KEY")
+ZEN_BASE_URL = os.environ.get("ZEN_BASE_URL", "https://opencode.ai/zen/v1")
+
 # Get preferred provider (default to openai)
 PREFERRED_PROVIDER = os.environ.get("PREFERRED_PROVIDER", "openai").lower()
 
@@ -120,6 +128,57 @@ OPENAI_MODELS = [
 GEMINI_MODELS = [
     "gemini-2.5-flash",
     "gemini-2.5-pro"
+]
+
+# List of OpenCode Zen models (without the openzen/ prefix)
+# Only OpenAI chat-compatible models are listed (GPT/Claude use different API formats)
+ZEN_MODELS = [
+    "gpt-5.5",
+    "gpt-5.5-pro",
+    "gpt-5.4",
+    "gpt-5.4-pro",
+    "gpt-5.4-mini",
+    "gpt-5.4-nano",
+    "gpt-5.3-codex",
+    "gpt-5.3-codex-spark",
+    "gpt-5.2",
+    "gpt-5.2-codex",
+    "gpt-5.1",
+    "gpt-5.1-codex",
+    "gpt-5.1-codex-max",
+    "gpt-5.1-codex-mini",
+    "gpt-5",
+    "gpt-5-codex",
+    "gpt-5-nano",
+    "qwen3.6-plus",
+    "qwen3.5-plus",
+    "minimax-m2.7",
+    "minimax-m2.5",
+    "minimax-m2.5-free",
+    "glm-5.1",
+    "glm-5",
+    "kimi-k2.5",
+    "kimi-k2.6",
+    "big-pickle",
+    "deepseek-v4-flash-free",
+    "ring-2.6-1t-free",
+    "nemotron-3-super-free",
+]
+
+# List of OpenCode Go models (without the opencode-go/ prefix)
+OPENGOGO_MODELS = [
+    "glm-5.1",
+    "glm-5",
+    "kimi-k2.5",
+    "kimi-k2.6",
+    "mimo-v2.5",
+    "mimo-v2.5-pro",
+    "minimax-m2.5",
+    "minimax-m2.7",
+    "qwen3.5-plus",
+    "qwen3.6-plus",
+    "deepseek-v4-pro",
+    "deepseek-v4-flash",
 ]
 
 # Helper function to clean schema for Gemini
@@ -212,15 +271,49 @@ class MessagesRequest(BaseModel):
             clean_v = clean_v[7:]
         elif clean_v.startswith('gemini/'):
             clean_v = clean_v[7:]
+        elif clean_v.startswith('opencode-go/'):
+            clean_v = clean_v[len('opencode-go/'):]
+        elif clean_v.startswith('openzen/'):
+            clean_v = clean_v[len('openzen/'):]
 
         # --- Mapping Logic --- START ---
         mapped = False
         if PREFERRED_PROVIDER == "anthropic":
-            # Don't remap to big/small models, just add the prefix
             new_model = f"anthropic/{clean_v}"
             mapped = True
 
-        # Map Haiku to SMALL_MODEL based on provider preference
+        elif PREFERRED_PROVIDER == "openzen":
+            if 'haiku' in clean_v.lower():
+                if SMALL_MODEL in ZEN_MODELS:
+                    new_model = f"openzen/{SMALL_MODEL}"
+                    mapped = True
+                else:
+                    new_model = f"openai/{SMALL_MODEL}"
+                    mapped = True
+            else:
+                if BIG_MODEL in ZEN_MODELS:
+                    new_model = f"openzen/{BIG_MODEL}"
+                    mapped = True
+                else:
+                    new_model = f"openai/{BIG_MODEL}"
+                    mapped = True
+
+        elif PREFERRED_PROVIDER == "opencode-go":
+            if 'haiku' in clean_v.lower():
+                if SMALL_MODEL in OPENGOGO_MODELS:
+                    new_model = f"opencode-go/{SMALL_MODEL}"
+                    mapped = True
+                else:
+                    new_model = f"openai/{SMALL_MODEL}"
+                    mapped = True
+            else:
+                if BIG_MODEL in OPENGOGO_MODELS:
+                    new_model = f"opencode-go/{BIG_MODEL}"
+                    mapped = True
+                else:
+                    new_model = f"openai/{BIG_MODEL}"
+                    mapped = True
+
         elif 'haiku' in clean_v.lower():
             if PREFERRED_PROVIDER == "google" and SMALL_MODEL in GEMINI_MODELS:
                 new_model = f"gemini/{SMALL_MODEL}"
@@ -229,7 +322,6 @@ class MessagesRequest(BaseModel):
                 new_model = f"openai/{SMALL_MODEL}"
                 mapped = True
 
-        # Map Sonnet to BIG_MODEL based on provider preference
         elif 'sonnet' in clean_v.lower():
             if PREFERRED_PROVIDER == "google" and BIG_MODEL in GEMINI_MODELS:
                 new_model = f"gemini/{BIG_MODEL}"
@@ -238,23 +330,28 @@ class MessagesRequest(BaseModel):
                 new_model = f"openai/{BIG_MODEL}"
                 mapped = True
 
-        # Add prefixes to non-mapped models if they match known lists
         elif not mapped:
             if clean_v in GEMINI_MODELS and not v.startswith('gemini/'):
                 new_model = f"gemini/{clean_v}"
-                mapped = True # Technically mapped to add prefix
+                mapped = True
             elif clean_v in OPENAI_MODELS and not v.startswith('openai/'):
                 new_model = f"openai/{clean_v}"
-                mapped = True # Technically mapped to add prefix
+                mapped = True
+            elif clean_v in OPENGOGO_MODELS and not v.startswith('opencode-go/'):
+                new_model = f"opencode-go/{clean_v}"
+                mapped = True
+            elif clean_v in ZEN_MODELS and not v.startswith(('openzen/', 'opencode-go/')):
+                new_model = f"openzen/{clean_v}"
+                mapped = True
         # --- Mapping Logic --- END ---
 
         if mapped:
             logger.debug(f"📌 MODEL MAPPING: '{original_model}' ➡️ '{new_model}'")
         else:
-             # If no mapping occurred and no prefix exists, log warning or decide default
-             if not v.startswith(('openai/', 'gemini/', 'anthropic/')):
-                 logger.warning(f"⚠️ No prefix or mapping rule for model: '{original_model}'. Using as is.")
-             new_model = v # Ensure we return the original if no rule applied
+            # If no mapping occurred and no prefix exists, log warning or decide default
+            if not v.startswith(('openai/', 'gemini/', 'anthropic/', 'opencode-go/', 'openzen/')):
+                logger.warning(f"⚠️ No prefix or mapping rule for model: '{original_model}'. Using as is.")
+            new_model = v # Ensure we return the original if no rule applied
 
         # Store the original model in the values dictionary
         values = info.data
@@ -290,9 +387,45 @@ class TokenCountRequest(BaseModel):
             clean_v = clean_v[7:]
         elif clean_v.startswith('gemini/'):
             clean_v = clean_v[7:]
+        elif clean_v.startswith('opencode-go/'):
+            clean_v = clean_v[len('opencode-go/'):]
+        elif clean_v.startswith('openzen/'):
+            clean_v = clean_v[len('openzen/'):]
 
         # --- Mapping Logic --- START ---
         mapped = False
+        if PREFERRED_PROVIDER == "openzen":
+            if 'haiku' in clean_v.lower():
+                if SMALL_MODEL in ZEN_MODELS:
+                    new_model = f"openzen/{SMALL_MODEL}"
+                    mapped = True
+                else:
+                    new_model = f"openai/{SMALL_MODEL}"
+                    mapped = True
+            else:
+                if BIG_MODEL in ZEN_MODELS:
+                    new_model = f"openzen/{BIG_MODEL}"
+                    mapped = True
+                else:
+                    new_model = f"openai/{BIG_MODEL}"
+                    mapped = True
+
+        if PREFERRED_PROVIDER == "opencode-go":
+            if 'haiku' in clean_v.lower():
+                if SMALL_MODEL in OPENGOGO_MODELS:
+                    new_model = f"opencode-go/{SMALL_MODEL}"
+                    mapped = True
+                else:
+                    new_model = f"openai/{SMALL_MODEL}"
+                    mapped = True
+            else:
+                if BIG_MODEL in OPENGOGO_MODELS:
+                    new_model = f"opencode-go/{BIG_MODEL}"
+                    mapped = True
+                else:
+                    new_model = f"openai/{BIG_MODEL}"
+                    mapped = True
+
         # Map Haiku to SMALL_MODEL based on provider preference
         if 'haiku' in clean_v.lower():
             if PREFERRED_PROVIDER == "google" and SMALL_MODEL in GEMINI_MODELS:
@@ -315,18 +448,24 @@ class TokenCountRequest(BaseModel):
         elif not mapped:
             if clean_v in GEMINI_MODELS and not v.startswith('gemini/'):
                 new_model = f"gemini/{clean_v}"
-                mapped = True # Technically mapped to add prefix
+                mapped = True
             elif clean_v in OPENAI_MODELS and not v.startswith('openai/'):
                 new_model = f"openai/{clean_v}"
-                mapped = True # Technically mapped to add prefix
+                mapped = True
+            elif clean_v in OPENGOGO_MODELS and not v.startswith('opencode-go/'):
+                new_model = f"opencode-go/{clean_v}"
+                mapped = True
+            elif clean_v in ZEN_MODELS and not v.startswith(('openzen/', 'opencode-go/')):
+                new_model = f"openzen/{clean_v}"
+                mapped = True
         # --- Mapping Logic --- END ---
 
         if mapped:
             logger.debug(f"📌 TOKEN COUNT MAPPING: '{original_model}' ➡️ '{new_model}'")
         else:
-             if not v.startswith(('openai/', 'gemini/', 'anthropic/')):
-                 logger.warning(f"⚠️ No prefix or mapping rule for token count model: '{original_model}'. Using as is.")
-             new_model = v # Ensure we return the original if no rule applied
+            if not v.startswith(('openai/', 'gemini/', 'anthropic/', 'opencode-go/', 'openzen/')):
+                logger.warning(f"⚠️ No prefix or mapping rule for token count model: '{original_model}'. Using as is.")
+            new_model = v # Ensure we return the original if no rule applied
 
         # Store the original model in the values dictionary
         values = info.data
@@ -548,9 +687,9 @@ def convert_anthropic_to_litellm(anthropic_request: MessagesRequest) -> Dict[str
     
     # Cap max_tokens for OpenAI models to their limit of 16384
     max_tokens = anthropic_request.max_tokens
-    if anthropic_request.model.startswith("openai/") or anthropic_request.model.startswith("gemini/"):
+    if anthropic_request.model.startswith("openai/") or anthropic_request.model.startswith("gemini/") or anthropic_request.model.startswith("opencode-go/") or anthropic_request.model.startswith("openzen/"):
         max_tokens = min(max_tokens, 16384)
-        logger.debug(f"Capping max_tokens to 16384 for OpenAI/Gemini model (original value: {anthropic_request.max_tokens})")
+        logger.debug(f"Capping max_tokens to 16384 for non-Anthropic model (original value: {anthropic_request.max_tokens})")
     
     # Create LiteLLM request dict
     litellm_request = {
@@ -647,6 +786,10 @@ def convert_litellm_to_anthropic(litellm_response: Union[Dict[str, Any], Any],
             clean_model = clean_model[len("anthropic/"):]
         elif clean_model.startswith("openai/"):
             clean_model = clean_model[len("openai/"):]
+        elif clean_model.startswith("opencode-go/"):
+            clean_model = clean_model[len("opencode-go/"):]
+        elif clean_model.startswith("openzen/"):
+            clean_model = clean_model[len("openzen/"):]
         
         # Check if this is a Claude model (which supports content blocks)
         is_claude_model = clean_model.startswith("claude-")
@@ -1116,6 +1259,10 @@ async def create_message(
             clean_model = clean_model[len("anthropic/"):]
         elif clean_model.startswith("openai/"):
             clean_model = clean_model[len("openai/"):]
+        elif clean_model.startswith("opencode-go/"):
+            clean_model = clean_model[len("opencode-go/"):]
+        elif clean_model.startswith("openzen/"):
+            clean_model = clean_model[len("openzen/"):]
         
         logger.debug(f"📊 PROCESSING REQUEST: Model={request.model}, Stream={request.stream}")
         
@@ -1140,6 +1287,18 @@ async def create_message(
             else:
                 litellm_request["api_key"] = GEMINI_API_KEY
                 logger.debug(f"Using Gemini API key for model: {request.model}")
+        elif request.model.startswith("opencode-go/"):
+            clean_model_name = request.model[len("opencode-go/"):]
+            litellm_request["model"] = f"openai/{clean_model_name}"
+            litellm_request["api_key"] = OPENGOGO_API_KEY
+            litellm_request["api_base"] = OPENGOGO_BASE_URL
+            logger.debug(f"Using OpenCode Go API key and base URL {OPENGOGO_BASE_URL} for model: {request.model}")
+        elif request.model.startswith("openzen/"):
+            clean_model_name = request.model[len("openzen/"):]
+            litellm_request["model"] = f"openai/{clean_model_name}"
+            litellm_request["api_key"] = ZEN_API_KEY
+            litellm_request["api_base"] = ZEN_BASE_URL
+            logger.debug(f"Using OpenCode Zen API key and base URL {ZEN_BASE_URL} for model: {request.model}")
         else:
             litellm_request["api_key"] = ANTHROPIC_API_KEY
             logger.debug(f"Using Anthropic API key for model: {request.model}")
@@ -1403,6 +1562,10 @@ async def count_tokens(
             clean_model = clean_model[len("anthropic/"):]
         elif clean_model.startswith("openai/"):
             clean_model = clean_model[len("openai/"):]
+        elif clean_model.startswith("opencode-go/"):
+            clean_model = clean_model[len("opencode-go/"):]
+        elif clean_model.startswith("openzen/"):
+            clean_model = clean_model[len("openzen/"):]
         
         # Convert the messages to a format LiteLLM can understand
         converted_request = convert_anthropic_to_litellm(
@@ -1444,6 +1607,14 @@ async def count_tokens(
             # Add custom base URL for OpenAI models if configured
             if request.model.startswith("openai/") and OPENAI_BASE_URL:
                 token_counter_args["api_base"] = OPENAI_BASE_URL
+            
+            # Add custom base URL for OpenCode Go models
+            if request.model.startswith("opencode-go/"):
+                token_counter_args["api_base"] = OPENGOGO_BASE_URL
+            
+            # Add custom base URL for OpenCode Zen models
+            if request.model.startswith("openzen/"):
+                token_counter_args["api_base"] = ZEN_BASE_URL
             
             # Count tokens
             token_count = token_counter(**token_counter_args)
